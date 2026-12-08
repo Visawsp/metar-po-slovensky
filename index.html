@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>METAR po slovensky</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:640px;margin:auto;padding:16px}
+input,button{font-size:16px;padding:10px;margin:4px 0}
+#m{width:100%;box-sizing:border-box}
+li{margin:6px 0}
+</style>
+</head>
+<body>
+<h1>METAR po slovensky</h1>
+<p><input id="icao" value="LZIB" maxlength="4" size="6"> <button id="load">Načítať</button></p>
+<input id="m" placeholder="alebo sem vlož METAR">
+<button id="go">Preložiť</button>
+<ul id="out"></ul>
+<p><small>Len na študijné účely, nie na plánovanie letu.</small></p>
+<script>
+const $=id=>document.getElementById(id);
+const clouds={FEW:'Málo oblakov',SCT:'Roztrúsená oblačnosť',BKN:'Takmer zamračené',OVC:'Zamračené'};
+const wx={RA:'dážď',SN:'sneženie',DZ:'mrholenie',BR:'dymno',FG:'hmla',TS:'búrka',SH:'prehánky'};
+const temp=s=>s.replace('M','-')*1;
+function decode(text){
+  const out=[],unknown=[];
+  const parts=text.trim().toUpperCase().replace(/=$/,'').split(/\s+/);
+  for(let i=0;i<parts.length;i++){
+    const p=parts[i];let x;
+    if(p==='METAR'||p==='SPECI')continue;
+    if(p==='RMK'||p==='TEMPO'||p==='BECMG'){unknown.push(...parts.slice(i));break;}
+    if(/^[A-Z]{4}$/.test(p)&&!out.length)out.push('Letisko: '+p);
+    else if(x=p.match(/^(\d\d)(\d\d)(\d\d)Z$/))out.push(`Merané ${x[1]}. deň o ${x[2]}:${x[3]} UTC`);
+    else if(x=p.match(/^(\d{3}|VRB)(\d{2,3})(G(\d{2,3}))?(KT|MPS)$/))
+      out.push(`Vietor: ${x[1]==='VRB'?'premenlivý':'zo smeru '+x[1]+'°'}, ${+x[2]} ${x[5]==='KT'?'uzlov':'m/s'}${x[4]?', nárazy '+ +x[4]:''}`);
+    else if(p==='CAVOK')out.push('CAVOK: dobrá dohľadnosť, bez významnej oblačnosti a javov');
+    else if(/^\d{4}$/.test(p))out.push('Dohľadnosť: '+(p==='9999'?'10 km a viac':+p+' m'));
+    else if(x=p.match(/^(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?$/))out.push(`${clouds[x[1]]} vo výške ${x[2]*100} ft${x[3]?' ('+x[3]+')':''}`);
+    else if(x=p.match(/^(M?\d\d)\/(M?\d\d)$/))out.push(`Teplota ${temp(x[1])} °C, rosný bod ${temp(x[2])} °C`);
+    else if(x=p.match(/^Q(\d{4})$/))out.push(`Tlak QNH ${+x[1]} hPa`);
+    else if(p==='NOSIG')out.push('Bez významných zmien v najbližších 2 hodinách');
+    else if(x=p.match(/^([-+])?(SH|TS)?(RA|SN|DZ|BR|FG|TS|SH)$/))
+      out.push(`Počasie: ${x[1]==='-'?'slabý jav, ':x[1]==='+'?'silný jav, ':''}${x[2]?wx[x[2]]+', ':''}${wx[x[3]]}`);
+    else unknown.push(p);
+  }
+  if(unknown.length)out.push('Nepreložené: '+unknown.join(' '));
+  return out;
+}
+function show(lines){
+  $('out').replaceChildren(...lines.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));
+}
+$('go').onclick=()=>show(decode($('m').value));
+$('load').onclick=async()=>{
+  try{
+    const r=await fetch('https://metar.vatsim.net/'+encodeURIComponent($('icao').value.trim()));
+    const t=(await r.text()).trim();
+    if(!r.ok||!t)throw 0;
+    $('m').value=t;show(decode(t));
+  }catch(e){show(['METAR sa nepodarilo načítať, vlož ho ručne']);}
+};
+</script>
+</body>
+</html>
